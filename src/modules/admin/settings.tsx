@@ -25,6 +25,7 @@ export const SECTIONS: Record<string, { title: string; description: string; fiel
     { key: 'overtime_enabled', label: 'Calculate overtime', type: 'switch' }, { key: 'overtime_min_minutes', label: 'Minimum overtime (minutes)', type: 'number' },
     { key: 'overtime_rate_multiplier', label: 'Overtime pay multiplier', type: 'number', step: '0.05' },
     { key: 'offline_max_age_hours', label: 'Accept offline punches up to (hours old)', type: 'number', min: 1, max: 336 },
+    { key: 'gps_mode', label: 'Location check on clock-in/out (geofence)', type: 'select', options: [{ value: 'block', label: 'Block clock-in/out outside the office or approved onsite locations' }, { value: 'flag', label: 'Record and flag outside geofence' }, { value: 'record', label: 'Record only' }, { value: 'off', label: 'Off' }] },
   ] },
   leave: { title: 'Leave configuration', description: 'How leave days are counted and when the leave year starts.', fields: [
     { key: 'leave_year_start_month', label: 'Leave year starts in month (1–12)', type: 'number', min: 1, max: 12 },
@@ -43,7 +44,7 @@ export const SECTIONS: Record<string, { title: string; description: string; fiel
     { key: 'face_min_samples', label: 'Samples required at enrolment', type: 'number', min: 3, max: 10 }, { key: 'face_max_attempts_per_hour', label: 'Failed attempts allowed per hour', type: 'number', min: 3 },
     { key: 'biometric_retention_days', label: 'Delete templates this many days after exit', type: 'number' }, { key: 'recognition_log_retention_days', label: 'Keep recognition logs (days)', type: 'number' },
   ] },
-  gps: { title: 'GPS & tracking', description: 'Location never blocks attendance. Tracking pings are accepted only between the start and end times.', fields: [
+  gps: { title: 'GPS & tracking', description: 'With “Block”, clock-in/out works only at the office or an approved onsite location. Tracking pings are accepted only between the start and end times.', fields: [
     { key: 'gps_mode', label: 'GPS on punches', type: 'select', options: [{ value: 'block', label: 'Block clock-in/out outside the office or approved onsite locations' }, { value: 'flag', label: 'Record and flag outside geofence' }, { value: 'record', label: 'Record only' }, { value: 'off', label: 'Off' }] },
     { key: 'tracking_start', label: 'Tracking window starts', type: 'time' }, { key: 'tracking_end', label: 'Tracking window ends', type: 'time' },
     { key: 'allow_new_site_entry', label: 'Employees can enter a new site (needs approval)', type: 'switch' }, { key: 'location_retention_days', label: 'Keep location history (days)', type: 'number' },
