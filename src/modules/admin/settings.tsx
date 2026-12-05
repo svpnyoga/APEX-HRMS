@@ -44,7 +44,7 @@ export const SECTIONS: Record<string, { title: string; description: string; fiel
     { key: 'biometric_retention_days', label: 'Delete templates this many days after exit', type: 'number' }, { key: 'recognition_log_retention_days', label: 'Keep recognition logs (days)', type: 'number' },
   ] },
   gps: { title: 'GPS & tracking', description: 'Location never blocks attendance. Tracking pings are accepted only between the start and end times.', fields: [
-    { key: 'gps_mode', label: 'GPS on punches', type: 'select', options: [{ value: 'flag', label: 'Record and flag outside geofence' }, { value: 'record', label: 'Record only' }, { value: 'off', label: 'Off' }] },
+    { key: 'gps_mode', label: 'GPS on punches', type: 'select', options: [{ value: 'block', label: 'Block clock-in/out outside the office or approved onsite locations' }, { value: 'flag', label: 'Record and flag outside geofence' }, { value: 'record', label: 'Record only' }, { value: 'off', label: 'Off' }] },
     { key: 'tracking_start', label: 'Tracking window starts', type: 'time' }, { key: 'tracking_end', label: 'Tracking window ends', type: 'time' },
     { key: 'allow_new_site_entry', label: 'Employees can enter a new site (needs approval)', type: 'switch' }, { key: 'location_retention_days', label: 'Keep location history (days)', type: 'number' },
   ] },

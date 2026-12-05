@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { CalendarDays, Clock, Home, Receipt, Wallet, GraduationCap, Target, Megaphone, UserMinus, Inbox, User, Users, MoreHorizontal } from 'lucide-react'
+import { CalendarDays, Clock, Home, Receipt, Wallet, GraduationCap, Target, Megaphone, UserMinus, Inbox, User, Users, MoreHorizontal, MapPinned } from 'lucide-react'
 import { useAuth } from '@/app/auth'
 import { cn } from '@/lib/utils'
 import { Logo } from './Sidebar'
@@ -17,14 +17,15 @@ const ITEMS = [
   { to: '/me/announcements', label: 'News', icon: Megaphone },
   { to: '/me/community', label: 'Community', icon: Users },
   { to: '/me/approvals', label: 'Approvals', icon: Inbox, manager: true },
+  { to: '/me/onsite', label: 'Onsite sites', icon: MapPinned, perm: 'field.sites' },
   { to: '/me/profile', label: 'Profile', icon: User },
   { to: '/me/resignation', label: 'Resignation', icon: UserMinus },
 ]
 const MOBILE = ['/me', '/me/attendance', '/me/leave', '/me/claims']
 
 export function EssShell() {
-  const { access } = useAuth()
-  const items = ITEMS.filter((i) => !i.manager || access?.is_manager)
+  const { access, can } = useAuth()
+  const items = ITEMS.filter((i) => (!i.manager || access?.is_manager) && (!(i as any).perm || can((i as any).perm)))
   const [more, setMore] = useState(false)
   const loc = useLocation()
   useEffect(() => setMore(false), [loc.pathname])

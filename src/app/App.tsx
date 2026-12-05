@@ -22,7 +22,7 @@ const M = {
   dash: () => import('@/modules/dashboard/pages'), emp: () => import('@/modules/employees/pages'), att: () => import('@/modules/attendance/pages'),
   clock: () => import('@/modules/attendance/clock'), face: () => import('@/modules/attendance/face-admin'), leave: () => import('@/modules/leave/pages'),
   pay: () => import('@/modules/payroll/pages'), claims: () => import('@/modules/claims/pages'), perf: () => import('@/modules/performance/pages'),
-  eng: () => import('@/modules/engagement/pages'), field: () => import('@/modules/field/pages'), life: () => import('@/modules/lifecycle/pages'),
+  eng: () => import('@/modules/engagement/pages'), field: () => import('@/modules/field/pages'), onsite: () => import('@/modules/field/onsite'), life: () => import('@/modules/lifecycle/pages'),
   lms: () => import('@/modules/learning/pages'), rep: () => import('@/modules/reports/pages'), admin: () => import('@/modules/admin/pages'),
   self: () => import('@/modules/self/pages'), auth: () => import('@/modules/auth/pages'), approvals: () => import('@/modules/approvals/Inbox'),
   access: () => import('@/modules/admin/access'), signup: () => import('@/modules/auth/signup'),
@@ -52,7 +52,7 @@ const P = {
   AnnouncementsPage: lz(M.eng, 'AnnouncementsPage'), RecognitionPage: lz(M.eng, 'RecognitionPage'), FeedbackSuggestionsPage: lz(M.eng, 'FeedbackSuggestionsPage'),
   SurveysPage: lz(M.eng, 'SurveysPage'), EventsPage: lz(M.eng, 'EventsPage'), NotificationsPage: lz(M.eng, 'NotificationsPage'), MyAnnouncements: lz(M.eng, 'MyAnnouncements'), EssCommunity: lz(M.eng, 'EssCommunity'),
   FieldDashboard: lz(M.field, 'FieldDashboard'), LiveLocationPage: lz(M.field, 'LiveLocationPage'), SiteAttendancePage: lz(M.field, 'SiteAttendancePage'),
-  AssignmentsPage: lz(M.field, 'AssignmentsPage'), SitesPage: lz(M.field, 'SitesPage'), GpsTrackingPage: lz(M.field, 'GpsTrackingPage'), GeofencingPage: lz(M.field, 'GeofencingPage'),
+  AssignmentsPage: lz(M.field, 'AssignmentsPage'), SitesPage: lz(M.field, 'SitesPage'), OnsiteLocationsPage: lz(M.onsite, 'OnsiteLocationsPage'), GpsTrackingPage: lz(M.field, 'GpsTrackingPage'), GeofencingPage: lz(M.field, 'GeofencingPage'),
   VisitsPage: lz(M.field, 'VisitsPage'), LocationHistoryPage: lz(M.field, 'LocationHistoryPage'),
   OnboardingPage: lz(M.life, 'OnboardingPage'), NewEmployeeRegistration: lz(M.life, 'NewEmployeeRegistration'), AssetsPage: lz(M.life, 'AssetsPage'),
   PolicyAcknowledgementPage: lz(M.life, 'PolicyAcknowledgementPage'), OffboardingPage: lz(M.life, 'OffboardingPage'), ResignationApprovalsPage: lz(M.life, 'ResignationApprovalsPage'),
@@ -111,7 +111,7 @@ const ESS_EQUIVALENT: [string, string][] = [
   ['/engagement/announcements', '/me/announcements'], ['/engagement/news', '/me/announcements'], ['/engagement/policies', '/me/announcements'],
   ['/engagement', '/me/community'],
   ['/leave', '/me/leave'], ['/claims', '/me/claims'], ['/attendance', '/me/attendance'], ['/payroll/payslips', '/me/payslips'],
-  ['/learning', '/me/learning'], ['/performance', '/me/performance'], ['/offboarding', '/me/resignation'], ['/approvals', '/me/approvals'],
+  ['/learning', '/me/learning'], ['/performance', '/me/performance'], ['/offboarding', '/me/resignation'], ['/field/onsite', '/me/onsite'], ['/approvals', '/me/approvals'],
 ]
 export const essEquivalent = (path: string) => ESS_EQUIVALENT.find(([from]) => path === from || path.startsWith(from + '/'))?.[1] ?? '/me'
 
@@ -235,6 +235,7 @@ export const ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/field/site-attendance', element: g(['field.view', 'field.view_team', 'field.manage'], <P.SiteAttendancePage />) },
   { path: '/field/assignments', element: g('field.manage', <P.AssignmentsPage />) },
   { path: '/field/sites', element: g('field.manage', <P.SitesPage />) },
+  { path: '/field/onsite', element: g(['field.sites', 'field.manage'], <P.OnsiteLocationsPage />) },
   { path: '/field/gps', element: g('field.manage', <P.GpsTrackingPage />) },
   { path: '/field/geofencing', element: g('field.manage', <P.GeofencingPage />) },
   { path: '/field/visits', element: g(['field.view', 'field.view_team', 'field.manage'], <P.VisitsPage />) },
@@ -282,7 +283,7 @@ const ESS_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/me', element: mine(<P.EssHome />) }, { path: '/me/attendance', element: mine(<P.EssAttendance />) }, { path: '/me/leave', element: mine(<P.EssLeave />) },
   { path: '/me/claims', element: mine(<P.EssClaims />) }, { path: '/me/payslips', element: mine(<P.EssPayslips />) }, { path: '/me/learning', element: mine(<P.EssLearning />) },
   { path: '/me/performance', element: mine(<P.EssPerformance />) }, { path: '/me/announcements', element: <P.MyAnnouncements /> }, { path: '/me/community', element: <P.EssCommunity /> }, { path: '/me/notifications', element: <P.NotificationsPage /> }, { path: '/me/approvals', element: <P.EssApprovals /> },
-  { path: '/me/profile', element: mine(<P.EssProfile />) }, { path: '/me/resignation', element: mine(<P.EssResignation />) },
+  { path: '/me/profile', element: mine(<P.EssProfile />) }, { path: '/me/resignation', element: mine(<P.EssResignation />) }, { path: '/me/onsite', element: g(['field.sites', 'field.manage'], <P.OnsiteLocationsPage />) },
 ]
 
 // Development guard: every sidebar item must resolve to a real route (no dead menus).

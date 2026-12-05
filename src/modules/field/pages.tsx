@@ -109,14 +109,15 @@ export function SitesPage() {
       <CrudPage cfg={{
         title: 'Site management', description: 'Offices, plants and customer sites with geofence radius. Sites added by employees in the field arrive unapproved for review.',
         table: 'work_sites', permission: 'field.manage', orderBy: { column: 'name' }, remove: { column: 'is_active', value: false },
-        columns: [{ key: 'name', header: 'Site', cell: (r) => <span>{r.name}{!r.is_approved && <Badge tone="warning" className="ml-1.5">Needs approval</Badge>}{!r.is_active && <Badge className="ml-1.5">Archived</Badge>}</span> },
+        columns: [{ key: 'name', header: 'Site', cell: (r) => <span>{r.name}{!r.is_approved && <Badge tone="warning" className="ml-1.5">Needs approval</Badge>}{!r.is_active && <Badge className="ml-1.5">Archived</Badge>}{r.valid_until && r.valid_until < new Date().toISOString().slice(0, 10) && <Badge className="ml-1.5">Ended</Badge>}</span> },
           { key: 'site_type', header: 'Type', value: (r) => titleCase(r.site_type) }, { key: 'client_name', header: 'Customer', hideOnMobile: true },
           { key: 'coords', header: 'Location', value: (r) => (r.latitude ? `${Number(r.latitude).toFixed(4)}, ${Number(r.longitude).toFixed(4)}` : 'Not set') }, { key: 'radius_m', header: 'Radius', value: (r) => `${r.radius_m} m` }],
         rowActions: (r) => !r.is_approved && <Button size="sm" variant="success" onClick={() => approve.mutate(r.id)}>Approve</Button>,
         fields: [{ name: 'name', label: 'Name', type: 'text', required: true }, { name: 'site_type', label: 'Type', type: 'select', required: true, default: 'customer', options: ['office', 'plant', 'customer', 'warehouse', 'other'].map((v) => ({ value: v, label: titleCase(v) })) },
           { name: 'client_name', label: 'Customer name', type: 'text' }, { name: 'address', label: 'Address', type: 'text' },
           { name: 'latitude', label: 'Latitude', type: 'number', min: -90, max: 90, hint: 'Click the map below to copy coordinates' }, { name: 'longitude', label: 'Longitude', type: 'number', min: -180, max: 180 },
-          { name: 'radius_m', label: 'Geofence radius (m)', type: 'number', min: 20, max: 5000, default: 200, required: true }, { name: 'is_approved', label: 'Approved', type: 'switch', default: true }, { name: 'is_active', label: 'Active', type: 'switch', default: true }],
+          { name: 'radius_m', label: 'Geofence radius (m)', type: 'number', min: 20, max: 5000, default: 200, required: true },
+          { name: 'valid_from', label: 'Valid from', type: 'date', hint: 'Onsite jobs: the site counts for attendance only between these dates. Leave empty for always.' }, { name: 'valid_until', label: 'Valid until', type: 'date' }, { name: 'is_approved', label: 'Approved', type: 'switch', default: true }, { name: 'is_active', label: 'Active', type: 'switch', default: true }],
       }} />
       <Card><CardHeader title="Map" description="Click anywhere to get coordinates for a site." />
         <div className="p-3"><FieldMap sites={(sites.data ?? []).filter((s) => s.latitude).map((s) => ({ id: s.id, lat: s.latitude, lng: s.longitude, radius: s.radius_m, name: s.name }))} onPick={(lat, lng) => { navigator.clipboard?.writeText(`${lat}, ${lng}`); toast.message(`Copied ${lat}, ${lng}`) }} /></div>
@@ -144,11 +145,11 @@ export function GeofencingPage() {
   return (
     <div className="space-y-6">
       <CrudPage cfg={{
-        title: 'Geofencing', description: 'Organisation default and per-site rules. "Flag" marks punches outside the radius for HR review; "record" only stores the distance; "off" ignores location. Nothing ever blocks a punch.',
+        title: 'Geofencing', description: 'Organisation default and per-site rules. "Block" refuses a clock-in/out made away from the office or an approved onsite location (location must be on); "flag" marks punches outside the radius for HR review; "record" only stores the distance; "off" ignores location. Offline punches are never refused, only flagged.',
         table: 'geofence_settings', select: '*, work_sites(name)', permission: 'field.manage', remove: 'delete',
         columns: [{ key: 'site', header: 'Applies to', value: (r) => r.work_sites?.name ?? 'All sites (default)' }, { key: 'mode', header: 'Mode', value: (r) => titleCase(r.mode) },
           { key: 'extra_tolerance_m', header: 'Extra tolerance', value: (r) => `${r.extra_tolerance_m} m` }, { key: 'require_accuracy_m', header: 'GPS accuracy needed', value: (r) => `≤ ${r.require_accuracy_m} m` }],
-        fields: [{ name: 'site_id', label: 'Site (empty = default)', type: 'lookup', lookup: { table: 'work_sites' } }, { name: 'mode', label: 'Mode', type: 'select', required: true, default: 'flag', options: ['flag', 'record', 'off'].map((v) => ({ value: v, label: titleCase(v) })) },
+        fields: [{ name: 'site_id', label: 'Site (empty = default)', type: 'lookup', lookup: { table: 'work_sites' } }, { name: 'mode', label: 'Mode', type: 'select', required: true, default: 'flag', options: ['block', 'flag', 'record', 'off'].map((v) => ({ value: v, label: titleCase(v) })) },
           { name: 'extra_tolerance_m', label: 'Extra tolerance (m)', type: 'number', min: 0, default: 50, required: true }, { name: 'require_accuracy_m', label: 'Required GPS accuracy (m)', type: 'number', min: 10, default: 150, required: true }],
       }} />
       <Card><CardHeader title="Recent punches outside a geofence" /><div className="p-3"><DataTable rows={flagged.data} loading={flagged.isLoading} exportName="Outside geofence" columns={[

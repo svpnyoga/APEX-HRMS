@@ -120,6 +120,7 @@ export const NAV: NavModule[] = [
     { label: 'Site Attendance', path: '/field/site-attendance' },
     { label: 'Assigned Work Sites', path: '/field/assignments', perm: 'field.manage' },
     { label: 'Site Management', path: '/field/sites', perm: 'field.manage' },
+    { label: 'Onsite Locations', path: '/field/onsite', perm: ['field.sites', 'field.manage'] },
     { label: 'GPS Tracking', path: '/field/gps', perm: 'field.manage' },
     { label: 'Geofencing', path: '/field/geofencing', perm: 'field.manage' },
     { label: 'Visit History', path: '/field/visits' },

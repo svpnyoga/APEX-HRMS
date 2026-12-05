@@ -91,6 +91,6 @@ export function useMe() {
 
 /** True when the user only has self-service permissions — they get the employee portal. */
 export function isSelfServiceOnly(perms: string[]) {
-  const self = new Set(['attendance.clock', 'leave.apply', 'claims.submit'])
+  const self = new Set(['attendance.clock', 'leave.apply', 'claims.submit', 'field.sites'])   // a site coordinator still uses the employee app
   return perms.every((p) => self.has(p))
 }

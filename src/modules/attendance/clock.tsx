@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { LogIn, LogOut, MapPin, ScanFace, WifiOff, CloudUpload, ShieldCheck } from 'lucide-react'
@@ -28,6 +28,14 @@ function getPosition(): Promise<Geo> {
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 })
   })
 }
+
+/** metres between two points (haversine) */
+export function distanceTo(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const R = 6371000, r = Math.PI / 180, dLat = (lat2 - lat1) * r, dLng = (lng2 - lng1) * r
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(a))
+}
+const showDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`)
 
 export function useOfflineSync() {
   const [pending, setPending] = useState(0)
@@ -61,6 +69,8 @@ export function ClockPanel() {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
   const [consentOpen, setConsentOpen] = useState(false)
+  const [locError, setLocError] = useState<string | null>(null)
+  const preGeo = useRef<{ geo: Geo; at: number } | null>(null)
   const [now, setNow] = useState(new Date())
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t) }, [])
 
@@ -75,7 +85,9 @@ export function ClockPanel() {
   const record = async (capture?: VerifyCapture) => {
     setBusy(true)
     const clientId = crypto.randomUUID()
-    const geo = settings.gps_mode === 'off' ? null : await getPosition()
+    const fresh = preGeo.current && Date.now() - preGeo.current.at < 180_000 ? preGeo.current.geo : null
+    preGeo.current = null
+    const geo = settings.gps_mode === 'off' ? null : fresh ?? await getPosition()
     const base = {
       p_site_id: site && site !== '__new' ? site : null,
       p_new_site_name: site === '__new' ? newSite.trim() || null : null,
@@ -118,6 +130,32 @@ export function ClockPanel() {
     } finally { setBusy(false) }
   }
 
+  const blockMode = settings.gps_mode === 'block'
+  /** block mode: check the location BEFORE the face scan, so nobody scans their face only to be refused */
+  const start = async () => {
+    setLocError(null); setResult(null)
+    if (blockMode) {
+      setBusy(true)
+      const geo = await getPosition()
+      setBusy(false)
+      if (geo.status === 'denied' || geo.status === 'unavailable') {
+        setLocError('Location is needed to clock in or out. Turn on location (GPS) on the phone, allow it for this app, and try again.'); return
+      }
+      const tol = Number(h?.geofence?.extra_tolerance_m ?? 50), req = Number(h?.geofence?.require_accuracy_m ?? 150)
+      const near = sites.filter((s) => s.latitude != null)
+        .map((s) => ({ s, d: distanceTo(geo.lat, geo.lng, Number(s.latitude), Number(s.longitude)) }))
+        .sort((a, b) => a.d - b.d)[0]
+      const inside = near && near.d <= near.s.radius_m + tol + Math.min(geo.accuracy || 0, req)
+      if (!inside) {
+        setLocError(near ? `You are ${showDist(near.d)} from ${near.s.name}. Clock in / out is allowed only at the office or an approved onsite location.${geo.accuracy > req ? ` Your GPS signal is weak (±${Math.round(geo.accuracy)} m) — step outside or wait a moment and try again.` : ''}`
+          : 'No office or onsite location is set up for attendance. Ask HR.')
+        return
+      }
+      preGeo.current = { geo, at: Date.now() }
+    }
+    if (faceRequired) setScanning(true); else record()
+  }
+
   const onCapture = useCallback((c: VerifyCapture) => { record(c) }, [site, newSite, clockedIn, settings.gps_mode]) // eslint-disable-line
 
   if (!access?.employee_id) return <Card className="p-6 text-sm text-muted">Your login is not linked to an employee record. Ask HR to link it.</Card>
@@ -147,12 +185,12 @@ export function ClockPanel() {
               {online && <Button size="sm" variant="secondary" onClick={sync}>Sync now</Button>}
             </div>
           )}
-          <Field label="Work site" hint={settings.gps_mode !== 'off' ? 'Location is recorded with your punch if you allow it. Missing GPS never blocks attendance.' : undefined}>
+          <Field label="Work site" hint={blockMode ? 'Clock in / out works only at the office or an approved onsite location — your location is checked, so keep GPS on. The site is picked automatically.' : settings.gps_mode !== 'off' ? 'Location is recorded with your punch if you allow it. Missing GPS never blocks attendance.' : undefined}>
             <Select value={site} onChange={(e) => setSite(e.target.value)}>
               <option value="">My usual workplace (office)</option>
               {assigned.length > 0 && <optgroup label="Assigned to you">{assigned.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}
               {sites.filter((s) => !s.assigned).length > 0 && <optgroup label="Other approved sites">{sites.filter((s) => !s.assigned).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}
-              {settings.allow_new_site && <option value="__new">+ New site (needs HR approval)</option>}
+              {settings.allow_new_site && !blockMode && <option value="__new">+ New site (needs HR approval)</option>}
             </Select>
           </Field>
           {site === '__new' && <Field label="New site name" required><Input value={newSite} onChange={(e) => setNewSite(e.target.value)} placeholder="Customer name and area" /></Field>}
@@ -168,10 +206,11 @@ export function ClockPanel() {
           ) : (
             <Button size="lg" className="w-full" variant={clockedIn ? 'secondary' : 'primary'} loading={busy}
               disabled={site === '__new' && !newSite.trim()}
-              onClick={() => (faceRequired ? (setResult(null), setScanning(true)) : record())}>
+              onClick={start}>
               {faceRequired && <ScanFace />}{clockedIn ? <><LogOut /> Clock out</> : <><LogIn /> Clock in</>}
             </Button>
           )}
+          {locError && <div role="alert" className="flex gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger"><MapPin className="mt-0.5 h-4 w-4 shrink-0" />{locError}</div>}
         </div>
       </Card>
 
