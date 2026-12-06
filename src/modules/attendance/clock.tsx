@@ -24,8 +24,8 @@ function getPosition(): Promise<Geo> {
     const fail = (e: GeolocationPositionError) => resolve({ lat: 0, lng: 0, accuracy: 0, status: e.code === 1 ? 'denied' : 'unavailable' })   // never blocks attendance
     // precise fix first; if that times out, accept a quicker approximate / recent one
     navigator.geolocation.getCurrentPosition(ok, (e) => e.code === 1 ? fail(e)
-      : navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: false, timeout: 8000, maximumAge: 300_000 }),
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 })
+      : navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: false, timeout: 15_000, maximumAge: 300_000 }),
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 30_000 })
   })
 }
 
@@ -138,8 +138,12 @@ export function ClockPanel() {
       setBusy(true)
       const geo = await getPosition()
       setBusy(false)
-      if (geo.status === 'denied' || geo.status === 'unavailable') {
-        setLocError('Location is needed to clock in or out. Turn on location (GPS) on the phone, allow it for this app, and try again.'); return
+      if (geo.status === 'denied') {
+        const brave = (navigator as any).brave ? 'Brave' : 'your browser'
+        setLocError(`Location permission is blocked for this app, so your location cannot be checked. Fix it once: (1) phone Settings › Apps › ${brave === 'Brave' ? 'Brave' : 'Chrome (or the browser you use)'} › Permissions › Location › "Allow while using the app"; (2) open apex-hrms-lic2.vercel.app in ${brave}, tap the lock/ⓘ icon next to the address › Permissions/Site settings › Location › Allow. Then reopen the app and tap again.`); return
+      }
+      if (geo.status === 'unavailable') {
+        setLocError('Could not get your location. Check that Location is switched on in the phone (pull down the quick settings), step near a window or outside, wait a few seconds and tap again.'); return
       }
       const tol = Number(h?.geofence?.extra_tolerance_m ?? 50), req = Number(h?.geofence?.require_accuracy_m ?? 150)
       const near = sites.filter((s) => s.latitude != null)
