@@ -26,6 +26,8 @@ export const SECTIONS: Record<string, { title: string; description: string; fiel
     { key: 'overtime_rate_multiplier', label: 'Overtime pay multiplier', type: 'number', step: '0.05' },
     { key: 'offline_max_age_hours', label: 'Accept offline punches up to (hours old)', type: 'number', min: 1, max: 336 },
     { key: 'gps_mode', label: 'Location check on clock-in/out (geofence)', type: 'select', options: [{ value: 'block', label: 'Block clock-in/out outside the office or approved onsite locations' }, { value: 'flag', label: 'Record and flag outside geofence' }, { value: 'record', label: 'Record only' }, { value: 'off', label: 'Off' }] },
+    { key: 'clock_verification', label: 'How employees verify clock-in / out', type: 'select', options: [{ value: 'face', label: 'Face check in the app' }, { value: 'device', label: 'Phone fingerprint / face unlock (face check as fallback)' }, { value: 'device_spot_face', label: 'Phone fingerprint / face unlock + random face check' }], hint: 'Phone unlock is fastest and keeps biometrics on the phone. The random face check stops someone using a colleague’s phone.' },
+    { key: 'face_spot_check_percent', label: 'Random face check on % of punches', type: 'number', min: 0, max: 100 },
   ] },
   leave: { title: 'Leave configuration', description: 'How leave days are counted and when the leave year starts.', fields: [
     { key: 'leave_year_start_month', label: 'Leave year starts in month (1–12)', type: 'number', min: 1, max: 12 },
@@ -37,6 +39,8 @@ export const SECTIONS: Record<string, { title: string; description: string; fiel
     { key: 'absent_counts_as_lop', label: 'Unapproved absence counts as loss of pay', type: 'switch' }, { key: 'payroll_state', label: 'Default state for professional tax', type: 'text' },
   ] },
   face: { title: 'Face recognition', description: 'Thresholds apply on the server. Use “Test match” on the Face Recognition page to calibrate with real employees before tightening or loosening.', fields: [
+    { key: 'clock_verification', label: 'How employees verify clock-in / out', type: 'select', options: [{ value: 'face', label: 'Face check in the app' }, { value: 'device', label: 'Phone fingerprint / face unlock (face check as fallback)' }, { value: 'device_spot_face', label: 'Phone fingerprint / face unlock + random face check' }], hint: 'Phone unlock is fastest and keeps biometrics on the phone. The random face check stops someone using a colleague’s phone.' },
+    { key: 'face_spot_check_percent', label: 'Random face check on % of punches', type: 'number', min: 0, max: 100 },
     { key: 'face_recognition_enabled', label: 'Face recognition enabled', type: 'switch' }, { key: 'face_required_for_clock', label: 'Require face for web/mobile clock-in', type: 'switch' },
     { key: 'face_provider', label: 'Recognition provider', type: 'select', options: availableProviders.map((p) => ({ value: p, label: p })) },
     { key: 'face_match_threshold', label: 'Match threshold (0–1)', type: 'number', step: '0.01', hint: 'Mean of top-3 template similarities must reach this. Default 0.60' },

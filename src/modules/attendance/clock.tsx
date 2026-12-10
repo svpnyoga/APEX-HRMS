@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { LogIn, LogOut, MapPin, ScanFace, WifiOff, CloudUpload, ShieldCheck } from 'lucide-react'
+import { LogIn, LogOut, MapPin, ScanFace, WifiOff, CloudUpload, ShieldCheck, Fingerprint } from 'lucide-react'
 import { rpc } from '@/lib/api'
 import { useRpc } from '@/hooks/data'
 import { useAuth } from '@/app/auth'
@@ -14,6 +14,8 @@ import { Badge, Card } from '@/components/ui/misc'
 import { Dialog } from '@/components/ui/dialog'
 import { cn, errorMessage, fmtTime, isoDate, minutes } from '@/lib/utils'
 import { ConsentDialog } from '@/modules/self/consent'
+import { useMyPhones, useClockVerification } from '@/modules/self/phone-biometrics'
+import { clockWithPhone, phoneBiometricsAvailable, passkeyError } from '@/lib/passkey'
 
 type Geo = { lat: number; lng: number; accuracy: number; status: 'ok' | 'denied' | 'unavailable' | 'low_accuracy' }
 
@@ -70,6 +72,12 @@ export function ClockPanel() {
   const [result, setResult] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
   const [consentOpen, setConsentOpen] = useState(false)
   const [locError, setLocError] = useState<string | null>(null)
+  const [phoneErr, setPhoneErr] = useState<string | null>(null)
+  const [phoneOk, setPhoneOk] = useState(false)
+  useEffect(() => { phoneBiometricsAvailable().then(setPhoneOk) }, [])
+  const verifyMode = useClockVerification().data?.clock_verification ?? 'face'
+  const myPhones = useMyPhones()
+  const hasPhone = (myPhones.data ?? []).some((p) => p.status === 'active')
   const preGeo = useRef<{ geo: Geo; at: number } | null>(null)
   const [now, setNow] = useState(new Date())
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t) }, [])
@@ -130,6 +138,33 @@ export function ClockPanel() {
     } finally { setBusy(false) }
   }
 
+  /** phone fingerprint / face unlock (passkey): the server records the punch only after verifying the phone's signature */
+  const recordPhone = async () => {
+    setBusy(true); setPhoneErr(null)
+    const fresh = preGeo.current && Date.now() - preGeo.current.at < 180_000 ? preGeo.current.geo : null
+    const geo = settings.gps_mode === 'off' ? null : fresh ?? await getPosition()
+    const okGeo = geo?.status === 'ok' || geo?.status === 'low_accuracy'
+    try {
+      const r: any = await clockWithPhone({
+        event_type: clockedIn ? 'out' : 'in', site_id: site && site !== '__new' ? site : null,
+        lat: okGeo ? geo!.lat : null, lng: okGeo ? geo!.lng : null, accuracy: geo?.accuracy || null, gps_status: geo?.status ?? 'disabled',
+        client_event_id: crypto.randomUUID(),
+      })
+      if (r.spot_face) {
+        if (geo) preGeo.current = { geo, at: Date.now() }
+        toast.message('Random face check for this punch — look at the camera.')
+        if (needsConsent) { setConsentOpen(true); return }
+        if (notEnrolled) { setPhoneErr('This punch needs a face check, but your face is not enrolled yet. Enrol it in My profile, or ask HR.'); return }
+        setScanning(true); return
+      }
+      const verb = r.event_type === 'in' ? 'Clocked in' : 'Clocked out'
+      toast.success(`${verb} at ${fmtTime(r.occurred_at)}` + (r.flagged ? ` — flagged for review (${r.flag_reason})` : ''))
+      qc.invalidateQueries({ queryKey: ['my-home'] }); qc.invalidateQueries({ queryKey: ['attendance'] }); myPhones.refetch()
+    } catch (e: any) {
+      setPhoneErr(passkeyError(e))
+    } finally { setBusy(false) }
+  }
+
   const blockMode = settings.gps_mode === 'block'
   /** block mode: check the location BEFORE the face scan, so nobody scans their face only to be refused */
   const start = async () => {
@@ -157,7 +192,8 @@ export function ClockPanel() {
       }
       preGeo.current = { geo, at: Date.now() }
     }
-    if (faceRequired) setScanning(true); else record()
+    if (usePhone) return recordPhone()
+    if (faceRequired || verifyMode !== 'face') setScanning(true); else record()
   }
 
   const onCapture = useCallback((c: VerifyCapture) => { record(c) }, [site, newSite, clockedIn, settings.gps_mode]) // eslint-disable-line
@@ -165,6 +201,7 @@ export function ClockPanel() {
   if (!access?.employee_id) return <Card className="p-6 text-sm text-muted">Your login is not linked to an employee record. Ask HR to link it.</Card>
   const today = h?.today
   const faceRequired = !!settings.face_required
+  const usePhone = verifyMode !== 'face' && phoneOk && hasPhone && online
   const needsConsent = faceRequired && !h?.face?.consent
   const notEnrolled = faceRequired && h?.face?.status !== 'enrolled'
 
@@ -199,7 +236,11 @@ export function ClockPanel() {
           </Field>
           {site === '__new' && <Field label="New site name" required><Input value={newSite} onChange={(e) => setNewSite(e.target.value)} placeholder="Customer name and area" /></Field>}
 
-          {needsConsent ? (
+          {usePhone ? (
+            <Button size="lg" className="w-full" variant={clockedIn ? 'secondary' : 'primary'} loading={busy} disabled={site === '__new' && !newSite.trim()} onClick={start}>
+              <Fingerprint />{clockedIn ? <><LogOut /> Clock out</> : <><LogIn /> Clock in</>}
+            </Button>
+          ) : needsConsent ? (
             <div className="rounded-lg border border-line p-4 text-sm">
               <p className="font-medium">Face attendance needs your consent</p>
               <p className="mt-1 text-muted">Read how your biometric data is used and stored before continuing.</p>
@@ -214,6 +255,10 @@ export function ClockPanel() {
               {faceRequired && <ScanFace />}{clockedIn ? <><LogOut /> Clock out</> : <><LogIn /> Clock in</>}
             </Button>
           )}
+          {usePhone && <p className="text-xs text-muted">Uses this phone’s fingerprint or face unlock.</p>}
+          {!usePhone && verifyMode !== 'face' && phoneOk && !hasPhone && <p className="text-xs text-muted">Faster: register this phone’s fingerprint / face unlock in <Link to="/me/profile" className="text-primary underline">My profile</Link>.</p>}
+          {phoneErr && <div role="alert" className="space-y-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger"><p className="flex gap-2"><Fingerprint className="mt-0.5 h-4 w-4 shrink-0" />{phoneErr}</p>
+            {!needsConsent && !notEnrolled && <Button size="sm" variant="secondary" onClick={() => { setPhoneErr(null); setScanning(true) }}><ScanFace /> Use face check instead</Button>}</div>}
           {locError && <div role="alert" className="flex gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger"><MapPin className="mt-0.5 h-4 w-4 shrink-0" />{locError}</div>}
         </div>
       </Card>

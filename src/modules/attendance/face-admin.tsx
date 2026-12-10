@@ -27,6 +27,9 @@ export function FaceAdmin() {
   const requests = useQuery({ queryKey: ['face-admin', 'reenrol-requests'], queryFn: () => unwrap<any[]>(db.from('face_reenrol_requests').select('*').order('requested_at', { ascending: false }).limit(300)) })
   const [rejectFor, setRejectFor] = useState<any | null>(null)
   const [rejectReason, setRejectReason] = useState('')
+  const phones = useQuery({ queryKey: ['face-admin', 'phones'], retry: false, queryFn: async () => { const { data, error } = await db.from('passkey_credentials').select('*').neq('status', 'revoked').order('created_at', { ascending: false }); return error ? [] : data ?? [] } })
+  const decidePhone = useAction((v: { id: string; status: 'active' | 'revoked' }) => rpc('decide_passkey', { p_id: v.id, p_status: v.status }),
+    { success: 'Updated', invalidate: [['face-admin', 'phones']] })
   const decide = useAction((v: { id: string; approve: boolean; comment?: string }) => rpc('decide_face_reenrol', { p_request: v.id, p_approve: v.approve, p_comment: v.comment ?? null }),
     { success: 'Decision sent to the employee', invalidate: [['face-admin']], onSuccess: () => { setRejectFor(null); setRejectReason('') } })
   const [enrolFor, setEnrolFor] = useState<any | null>(null)
@@ -102,7 +105,7 @@ export function FaceAdmin() {
         { label: 'Failed today', value: today.filter((a) => a.outcome !== 'matched').length, tone: 'danger' },
       ]} />
       <Tabs defaultValue="people">
-        <TabsList><TabsTrigger value="people">Enrolment</TabsTrigger><TabsTrigger value="requests">Re-enrolment requests{(requests.data ?? []).some((r) => r.status === 'pending') ? ` (${requests.data!.filter((r) => r.status === 'pending').length})` : ''}</TabsTrigger><TabsTrigger value="log">Recognition log</TabsTrigger></TabsList>
+        <TabsList><TabsTrigger value="people">Enrolment</TabsTrigger><TabsTrigger value="requests">Re-enrolment requests{(requests.data ?? []).some((r) => r.status === 'pending') ? ` (${requests.data!.filter((r) => r.status === 'pending').length})` : ''}</TabsTrigger><TabsTrigger value="phones">Phone biometrics{(phones.data ?? []).some((r: any) => r.status === 'pending') ? ` (${(phones.data ?? []).filter((r: any) => r.status === 'pending').length})` : ''}</TabsTrigger><TabsTrigger value="log">Recognition log</TabsTrigger></TabsList>
         <TabsContent value="people"><DataTable rows={rows} columns={cols} loading={dir.isLoading || enrol.isLoading} exportName="Face enrolment status" /></TabsContent>
         <TabsContent value="requests">
           <DataTable rows={requests.data} loading={requests.isLoading} error={requests.error} exportName="Face re-enrolment requests" emptyTitle="No re-enrolment requests"
@@ -116,6 +119,20 @@ export function FaceAdmin() {
                   <Button size="sm" variant="ghost" onClick={() => setRejectFor(r)}>Reject</Button></div> : null },
             ] as Column<any>[]} />
           <p className="mt-2 px-1 text-xs text-muted">Approving lets the employee re-enrol once, on their own phone. Employees enrol themselves the first time from My profile › Face attendance — be present when they do.</p>
+        </TabsContent>
+        <TabsContent value="phones">
+          <DataTable rows={phones.data} loading={phones.isLoading} exportName="Registered phones" emptyTitle="No phones registered yet"
+            columns={[
+              { key: 'employee', header: 'Employee', value: (r: any) => names.get(r.employee_id)?.full_name ?? '—', cell: (r: any) => { const d = names.get(r.employee_id); return <EmployeeCell name={d?.full_name} photo={d?.photo_url} sub={d?.employee_code} /> } },
+              { key: 'device_label', header: 'Phone' },
+              { key: 'created_at', header: 'Registered', value: (r: any) => r.created_at, cell: (r: any) => fmtDateTime(r.created_at), hideOnMobile: true },
+              { key: 'last_used_at', header: 'Last used', value: (r: any) => r.last_used_at, cell: (r: any) => (r.last_used_at ? fmtDateTime(r.last_used_at) : '—'), hideOnMobile: true },
+              { key: 'status', header: 'Status', value: (r: any) => r.status, cell: (r: any) => <StatusBadge status={r.status === 'active' ? 'approved' : 'pending'} /> },
+              { key: 'act', header: '', cell: (r: any) => <div className="flex justify-end gap-2">
+                  {r.status === 'pending' && <Button size="sm" loading={decidePhone.isPending} onClick={() => decidePhone.mutate({ id: r.id, status: 'active' })}>Approve</Button>}
+                  <Button size="sm" variant="ghost" onClick={() => decidePhone.mutate({ id: r.id, status: 'revoked' })}>{r.status === 'pending' ? 'Reject' : 'Remove'}</Button></div> },
+            ] as Column<any>[]} />
+          <p className="mt-2 px-1 text-xs text-muted">Employees register their phone in My profile › Phone fingerprint / face unlock. The first phone works at once (be present when they register it); any further phone waits for your approval here.</p>
         </TabsContent>
         <TabsContent value="log"><DataTable rows={attempts.data} columns={attemptCols} loading={attempts.isLoading} error={attempts.error} exportName="Face recognition attempts" /></TabsContent>
       </Tabs>
