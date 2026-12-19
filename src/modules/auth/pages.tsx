@@ -85,26 +85,60 @@ export function LoginPage() {
   )
 }
 
+function linkError(): string | null {
+  // Supabase sends failures back in the address, e.g. #error=access_denied&error_code=otp_expired&error_description=...
+  const p = new URLSearchParams(location.hash.replace(/^#/, '') + '&' + location.search.replace(/^\?/, ''))
+  const code = p.get('error_code') ?? p.get('error')
+  if (!code) return null
+  if (/otp_expired|expired|access_denied/i.test(code + (p.get('error_description') ?? '')))
+    return 'This link has expired or was already used. Links work only once and only for a short time — request a new one below and open it straight away in Chrome or Safari.'
+  return (p.get('error_description') ?? code).replace(/\+/g, ' ')
+}
+
 export function ResetPasswordPage() {
   const nav = useNavigate()
-  const [a, setA] = useState(''); const [b, setB] = useState(''); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [ready, setReady] = useState(false)
-  useEffect(() => { supabase.auth.getSession().then(({ data }) => setReady(!!data.session)); const { data } = supabase.auth.onAuthStateChange((e) => { if (e === 'PASSWORD_RECOVERY' || e === 'SIGNED_IN') setReady(true) }); return () => data.subscription.unsubscribe() }, [])
+  const [a, setA] = useState(''); const [b, setB] = useState(''); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const [ready, setReady] = useState(false); const [checked, setChecked] = useState(false); const [linkErr] = useState(linkError)
+  const [email, setEmail] = useState(''); const [sent, setSent] = useState(false)
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => { setReady(!!data.session); setTimeout(() => setChecked(true), 1500) })
+    const { data } = supabase.auth.onAuthStateChange((e) => { if (e === 'PASSWORD_RECOVERY' || e === 'SIGNED_IN') setReady(true) })
+    return () => data.subscription.unsubscribe()
+  }, [])
   const valid = !passwordProblems(a) && a === b
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null)
     const { error } = await supabase.auth.updateUser({ password: a })
     setBusy(false)
-    if (error) setErr(error.message); else nav('/')
+    if (error) setErr(/different from the old/i.test(error.message) ? 'Please choose a password you have not used before.' : error.message); else nav('/')
+  }
+  const resend = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null)
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${location.origin}/reset-password` })
+    setBusy(false)
+    if (error) setErr(errorMessage(error)); else setSent(true)
   }
   return (
     <AuthFrame title="Set a new password" subtitle="At least 10 characters, with upper- and lower-case letters and a number.">
-      {!ready ? <p className="text-sm text-muted">Open this page from the link in your email.</p> : (
+      {ready ? (
         <form onSubmit={submit} className="space-y-4">
           <Field label="New password"><Input type="password" autoComplete="new-password" value={a} onChange={(e) => setA(e.target.value)} /></Field>
           <Field label="Confirm password" error={b && a !== b ? 'Passwords do not match' : undefined}><Input type="password" autoComplete="new-password" value={b} onChange={(e) => setB(e.target.value)} /></Field>
+          {a && passwordProblems(a) && <p className="text-xs text-muted">Still needed: {passwordProblems(a)}</p>}
           {err && <p className="text-sm text-danger">{err}</p>}
           <Button type="submit" className="w-full" size="lg" disabled={!valid} loading={busy}>Save password</Button>
         </form>
+      ) : !checked && !linkErr ? <p className="text-sm text-muted">Checking your link…</p> : (
+        <div className="space-y-4">
+          <p className="rounded-md bg-warning-soft p-3 text-sm text-warning">{linkErr ?? 'This page could not read your link. If you tapped it inside Gmail or the installed app, open the email in Chrome or Safari instead — or request a new link below.'}</p>
+          {sent ? <p className="rounded-md bg-success-soft p-3 text-sm text-success">A new link is on its way to {email}. Open it in Chrome or Safari within a few minutes.</p> : (
+            <form onSubmit={resend} className="space-y-3">
+              <Field label="Your work email"><Input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+              {err && <p className="text-sm text-danger">{err}</p>}
+              <Button type="submit" className="w-full" loading={busy}>Send me a new link</Button>
+            </form>
+          )}
+        </div>
       )}
     </AuthFrame>
   )
